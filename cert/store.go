@@ -1,4 +1,4 @@
-package cert
+package main
 
 import (
 	"bytes"
@@ -13,6 +13,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -251,27 +252,31 @@ func (s *store) renew() error {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("issue talking to nodeman: HTTP Status %v", resp.StatusCode)
-	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
 	if err != nil {
 		return fmt.Errorf("issue talking to nodeman: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		log.Printf("body: %s\n", string(body))
+		return fmt.Errorf("issue talking to nodeman: HTTP Status %v", resp.StatusCode)
 	}
 	// unmarshal response
 	respPayload := renewRespPayload{}
 	err = json.Unmarshal(body, &respPayload)
 	if err != nil {
+		log.Printf("body: %s\n", string(body))
 		return fmt.Errorf("nodeman's response wasn't readable: %w", err)
 	}
 	// append CA Certificate to CA Pool
 	err = s.appendCACert([]byte(respPayload.X509CACertificate))
 	if err != nil {
+		log.Printf("body: %s\n", string(body))
 		return err
 	}
 	// construct and store the mTLS certificate key pair
 	cert, err := tls.X509KeyPair([]byte(respPayload.X509Certificate), s.mTLSKeyRaw)
 	if err != nil {
+		log.Printf("body: %s\n", string(body))
 		return fmt.Errorf("could not construct a valid TLS certificate: %w", err)
 	}
 	s.cert = &cert
